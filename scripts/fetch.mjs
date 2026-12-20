@@ -57,7 +57,7 @@ async function fetchYahoo(symbol) {
   if (!bars.length) throw new Error("Yahoo Finance 無歷史數據");
   const last = bars[bars.length - 1]; const prev = bars[bars.length - 2];
   // 只保留最近 260 日俾前端畫圖，減 repo 大小；預測計法用足 65 日以上已夠
-  return { symbol, name: m.longName || m.shortName || symbol, price: m.regularMarketPrice ?? last?.c ?? null,
+  return { symbol, name: m.longName || m.shortName || symbol, longName: m.longName || null, shortName: m.shortName || null, price: m.regularMarketPrice ?? last?.c ?? null,
     prevClose: prev?.c ?? m.chartPreviousClose ?? null, currency: m.currency ?? "HKD",
     marketTime: m.regularMarketTime ? m.regularMarketTime * 1000 : null, bars: bars.slice(-260) };
 }
@@ -159,8 +159,19 @@ async function main() {
   // 抓取失敗嘅股票保留舊快照並標明，唔用假 0
   const mergedSnaps = { ...(old.snapshots ?? {}), ...snaps };
 
+  // 名稱自動補齊：watchlist 名稱空白或等於代號時，用 Yahoo meta 公司名（longName/shortName）
+  // 補入 dashboard 嘅 watchlist；用戶自填名稱優先唔覆寫，watchlist.json 原檔唔改。
+  const resolvedWatch = watch.map(w => {
+    const sym = symbolFor(w.code, w.market);
+    const raw = String(w.name ?? "").trim();
+    if (raw && raw !== w.code && raw !== sym) return w;
+    const snap = mergedSnaps[sym];
+    const auto = [snap?.longName, snap?.shortName, snap?.name].map(n => String(n ?? "").trim()).find(n => n && n !== w.code && n !== sym);
+    return auto ? { ...w, name: auto, nameAuto: true } : { ...w, name: raw };
+  });
+
   mkdirSync(join(ROOT, "data"), { recursive: true });
-  writeFileSync(dashPath, JSON.stringify({ watchlist: watch, indices: INDICES, snapshots: mergedSnaps, slots, fetchedAt: new Date().toISOString(), source: "Yahoo Finance（可能延遲，休市顯示最後收市價）", errors }, null, 1));
+  writeFileSync(dashPath, JSON.stringify({ watchlist: resolvedWatch, indices: INDICES, snapshots: mergedSnaps, slots, fetchedAt: new Date().toISOString(), source: "Yahoo Finance（可能延遲，休市顯示最後收市價）", errors }, null, 1));
   writeFileSync(predPath, JSON.stringify(predictions, null, 1));
   console.log(`[${slot}] 抓到 ${Object.keys(snaps).length}/${symbols.length}，預測記錄 ${predictions.length} 條`);
   console.log(detail);
