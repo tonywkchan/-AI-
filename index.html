@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>港股＋美股 AI 智慧分析（GitHub 版）</title>
+<style>
+  :root{--bg:#0a1626;--card:#10203a;--line:#1e3a5f;--teal:#2dd4d4;--txt:#e8f1fb;--dim:#93a9c4;--up:#ff5a5a;--down:#2ecc71;--gold:#f5c542}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+  header{background:linear-gradient(135deg,#0d2140,#123);padding:18px 16px;border-bottom:1px solid var(--line)}
+  h1{font-size:20px;margin:0 0 6px} .sub{color:var(--dim);font-size:13px;line-height:1.6}
+  main{max-width:980px;margin:0 auto;padding:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+  .card .t{color:var(--dim);font-size:12px} .card .v{font-size:20px;font-weight:700;margin:4px 0}
+  .up{color:var(--up)} .down{color:var(--down)} .dim{color:var(--dim);font-size:12px;line-height:1.6}
+  h2{font-size:16px;margin:18px 0 8px;color:var(--teal)}
+  .slot{margin-bottom:8px} .slot b{color:var(--gold)}
+  .stock{cursor:pointer} .stock .head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .badge{border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:11px;color:var(--dim)}
+  .bull{color:var(--up)} .bear{color:var(--down)} .flat{color:var(--gold)}
+  .detail{display:none;margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
+  .stock.open .detail{display:block}
+  svg{width:100%;height:110px;background:#0b1a30;border-radius:10px}
+  a{color:var(--teal)} .err{color:#ffb3b3}
+  .warn{border:1px solid var(--gold);border-radius:12px;padding:10px 12px;color:#ffe9a8;font-size:13px;line-height:1.7;margin-bottom:10px}
+  .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}
+  .form label{font-size:12px;color:var(--dim);display:block}
+  .form input,.form select{width:100%;margin-top:4px;background:#0b1a30;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:14px}
+  button{background:var(--teal);color:#04222b;border:0;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer;font-size:14px}
+  button.ghost{background:transparent;color:var(--teal);border:1px solid var(--teal);padding:4px 10px;font-size:12px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:6px 4px;border-bottom:1px dashed var(--line);text-align:left;vertical-align:top}
+</style>
+</head>
+<body>
+<header>
+  <h1>港股＋美股 AI 智慧分析</h1>
+  <div class="sub" id="meta">載入緊 data/dashboard.json…（GitHub Actions 每日 07:10／16:00／21:00 HKT 定時抓取，完全分離 Muse）</div>
+</header>
+<main>
+  <div class="grid" id="indices"></div>
+  <div class="card" id="accuracy"></div>
+  <h2>三時段抓取</h2>
+  <div id="slots"></div>
+  <h2>隔日參考（偏多 → 盤整 → 偏空）</h2>
+  <div id="nextday"></div>
+  <h2>觀察清單（㩒卡展開）</h2>
+  <div id="stocks"></div>
+
+  <h2>紙上交易（虛擬資金，唔係真交易）</h2>
+  <div class="warn">⚠ 紙上交易用虛擬資金（HK$1,000,000／US$100,000），唔會落真單、唔係投資建議。
+  訂單寫入 repo 嘅 <code>data/paper.json</code>，GitHub Actions 約每 5 分鐘背後 monitor（閂咗網頁照跑），到價自動執行 BUY／SELL／TP／SL。
+  <b>Public repo 嘅話，訂單、持倉同成交紀錄任何人睇到。</b>報價係 Yahoo 延遲價＋排程可能延遲，成交價係檢查嗰刻實際報價，跳空唔會啱啱好 TP/SL 價。</div>
+  <div id="paper"><div class="card dim">載入緊 data/paper.json…</div></div>
+
+  <div class="card" style="margin-top:10px">
+    <b>落紙上單</b>
+    <div class="dim" id="paperMode">未設定 token：唯讀模式，落唔到單（唔扮落到）。設定方法見下方。</div>
+    <div class="form">
+      <label>市場<select id="pMarket"><option value="HK">港股 HK$</option><option value="US">美股 US$</option></select></label>
+      <label>代號／名稱<input id="pCode" placeholder="0700／騰訊／NVDA／nvida"></label>
+      <label>方向<select id="pSide"><option value="BUY">BUY 買入（好倉）</option><option value="SELL">SELL 賣出（淡倉）</option></select></label>
+      <label>單種<select id="pType"><option value="limit">限價</option><option value="market">市價（下次檢查執行）</option></select></label>
+      <label>限價<input id="pLimit" type="number" step="any" min="0" placeholder="限價單填"></label>
+      <label>手數<input id="pLots" type="number" step="1" min="1" value="1"></label>
+      <label>每手股數<input id="pPerLot" type="number" step="1" min="1" value="100"></label>
+      <label>TP 止賺價（可選）<input id="pTp" type="number" step="any" min="0"></label>
+      <label>SL 止蝕價（可選）<input id="pSl" type="number" step="any" min="0"></label>
+    </div>
+    <div class="dim" id="pHint">港股每手股數各股唔同，請自己填啱（唔扮知）；美股通常每手填 1 就係股數。SELL 為淡倉，唔計保證金。</div>
+    <p><button id="pSubmit" disabled>落紙上單（寫入 repo）</button></p>
+    <div class="dim" id="pMsg"></div>
+    <details style="margin-top:8px"><summary>設定 token 先落到單（只存你瀏覽器）</summary>
+      <div class="dim" style="margin-top:6px">
+        1. 去 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> 開 fine-grained token：Repository access 揀 <b>Only select repositories → 只揀呢個 repo</b>；Permissions → Contents 揀 <b>Read and write</b>；其他唔使俾。<br>
+        2. 將 token 貼入下面，連同 repo 資料一齊儲存。Token 只存喺你瀏覽器 localStorage，唔入程式碼、唔傳去 GitHub 以外任何地方；唔好將 token 貼去聊天或 commit 入 repo。<br>
+        3. 之後落單／取消／平倉申請會經 GitHub Contents API 寫入 <code>data/paper.json</code>，monitor 下次檢查（約 5 分鐘內，排程可能延遲）執行。
+      </div>
+      <div class="form">
+        <label>GitHub 帳戶 owner<input id="ghOwner" placeholder="tonywkchan"></label>
+        <label>Repo 名<input id="ghRepo" placeholder="repo 名"></label>
+        <label>Branch<input id="ghBranch" value="main"></label>
+        <label>Fine-grained token<input id="ghToken" type="password" placeholder="github_pat_…" autocomplete="off"></label>
+      </div>
+      <p><button class="ghost" id="ghSave">儲存設定到本機瀏覽器</button>
+      <button class="ghost" id="ghClear">清除本機設定同 token</button></p>
+    </details>
+  </div>
+  <p class="dim">改觀察清單：改 repo 入面嘅 <code>watchlist.json</code>（GitHub 網頁㩒鉛筆改都得），下一次定時抓取或去 Actions 㩒 Run workflow 就生效。範例股票唔係持股，可自由刪除。<br>
+  數據來源 Yahoo Finance，可能延遲，休市顯示最後收市價。恒指期貨夜盤、南向逐股、現金流、披露易自動公告免費來源未核實，明示 NOT_AVAILABLE，唔扮有。本頁係試算分析，唔係投資建議。</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=(n,d=2)=>n==null||isNaN(n)?"資料不足":Number(n).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=s=>(s&&s.price!=null&&s.prevClose)?(s.price/s.prevClose-1)*100:null;
+const cls=v=>v==null?"":v>0?"up":v<0?"down":"";
+const sma=(a,n)=>a.length<n?null:a.slice(-n).reduce((x,y)=>x+y,0)/n;
+
+function chart(bars){
+  const b=bars.slice(-120); if(b.length<2) return '<p class="dim">圖表資料不足</p>';
+  const closes=b.map(x=>x.c), ma=b.map((_,i)=>sma(closes.slice(0,i+1),20));
+  const all=[...closes,...ma.filter(v=>v!=null)], mn=Math.min(...all), mx=Math.max(...all), rg=(mx-mn)||1;
+  const X=i=>i/(b.length-1)*600, Y=v=>100-(v-mn)/rg*92;
+  const line=vals=>vals.map((v,i)=>v==null?"":`${X(i).toFixed(1)},${Y(v).toFixed(1)}`).filter(Boolean).join(" ");
+  return `<svg viewBox="0 0 600 110" preserveAspectRatio="none"><polyline fill="none" stroke="#2dd4d4" stroke-width="2" points="${line(closes)}"/><polyline fill="none" stroke="#f5c542" stroke-width="1.5" points="${line(ma)}"/></svg><div class="dim">近 ${b.length} 日收市（青）＋ MA20（金）；${esc(b[0].d)} → ${esc(b[b.length-1].d)}</div>`;
+}
+
+async function load(){
+  let dash,preds=[];
+  try{
+    dash=await (await fetch("data/dashboard.json?t="+Date.now())).json();
+    preds=await (await fetch("data/predictions.json?t="+Date.now())).json();
+  }catch(e){ $("meta").innerHTML='<span class="err">未有數據：請先去 repo 嘅 Actions 分頁㩒 Run workflow 抓一次。</span>'; return; }
+  const snaps=dash.snapshots||{}, watch=dash.watchlist||[];
+  $("meta").textContent=`最後抓取：${new Date(dash.fetchedAt).toLocaleString("zh-HK",{timeZone:"Asia/Hong_Kong"})} HKT｜來源：${dash.source}｜觀察清單 ${watch.length} 檔`+(dash.errors?.length?`｜失敗：${dash.errors.join("；")}`:"");
+
+  $("indices").innerHTML=(dash.indices||[]).map(([sym,name])=>{
+    const s=snaps[sym], p=pct(s);
+    return `<div class="card"><div class="t">${esc(name)} ${esc(sym)}</div><div class="v ${cls(p)}">${fmt(s?.price)}</div><div class="dim">${p==null?"資料不足":(p>=0?"+":"")+p.toFixed(2)+"%"}｜${esc(s?.bars?.at(-1)?.d??"")}</div></div>`;
+  }).join("");
+
+  const done=preds.filter(p=>p.actualClose!=null), pending=preds.length-done.length;
+  const rate=k=>done.length?Math.round(done.filter(p=>p[k]).length/done.length*1000)/10+"%":"樣本不足";
+  $("accuracy").innerHTML=`<div class="t" style="color:var(--gold)">預測準確率（真記錄累積，唔用假數）</div>
+    <div class="v" style="font-size:16px">已評估 ${done.length} 檔・方向命中 ${rate("dirHit")}・區間命中 ${rate("rangeHit")}・待評估 ${pending} 檔</div>`;
+
+  const slotNames={morning:"07:10 晨間評估（美股收市＋隔日預測）",close:"16:00 港股收市",evening:"21:00 資金面＋美股開市狀態",manual:"手動更新"};
+  $("slots").innerHTML=Object.keys(slotNames).filter(k=>dash.slots?.[k]).map(k=>{
+    const s=dash.slots[k];
+    return `<div class="card slot"><b>${slotNames[k]}</b> <span class="badge">${esc(s.status)}</span> <span class="dim">${new Date(s.updatedAt).toLocaleString("zh-HK",{timeZone:"Asia/Hong_Kong"})} HKT</span><div class="dim" style="margin-top:6px">${esc(s.detail)}</div></div>`;
+  }).join("")||'<div class="card dim">未有抓取記錄</div>';
+
+  const latest={};
+  for(const p of preds){ const k=p.market+p.code; if(!latest[k]||p.targetDate>latest[k].targetDate) latest[k]=p; }
+  const order={"偏多":0,"盤整":1,"偏空":2}, dirCls={"偏多":"bull","盤整":"flat","偏空":"bear"};
+  const groups=Object.values(latest).sort((a,b)=>order[a.direction]-order[b.direction]);
+  $("nextday").innerHTML=groups.length?groups.map(p=>{
+    const w=watch.find(x=>x.code===p.code&&x.market===p.market);
+    const cur=p.market==="US"?"US$":"HK$";
+    return `<div class="card slot"><span class="${dirCls[p.direction]}"><b>${esc(p.direction)}</b></span> ${esc(p.code)} ${esc(w?.name??"")} <span class="badge">${p.market==="US"?"美股":"港股"}</span>
+      <div class="dim">目標日 ${esc(p.targetDate)}｜預測區間 ${cur}${fmt(p.low,3)} – ${cur}${fmt(p.high,3)}（基準 ${cur}${fmt(p.basePrice)}）<br>${esc(p.outlook)}</div></div>`;
+  }).join(""):'<div class="card dim">未有預測記錄</div>';
+
+  $("stocks").innerHTML=watch.map(w=>{
+    const sym=w.market==="US"?w.code:w.code+".HK", s=snaps[sym], p=pct(s), cur=w.market==="US"?"US$":"HK$";
+    const last=s?.bars?.at(-1), closes=(s?.bars||[]).map(b=>b.c);
+    const ma20=sma(closes,20), ma60=sma(closes,60);
+    const alert=last&&ma20&&last.c<ma20?'<span class="bear">⚠ 跌破 MA20（看空警示保留）</span>':"";
+    return `<div class="card stock" onclick="this.classList.toggle('open')">
+      <div class="head"><div><b>${esc(w.code)}</b> ${esc(w.name)} <span class="badge">${w.market==="US"?"美股":"港股"}${w.isExample?"・範例":""}</span></div>
+      <div class="${cls(p)}"><b>${cur}${fmt(s?.price)}</b> ${p==null?"":(p>=0?"+":"")+p.toFixed(2)+"%"}</div></div>
+      <div class="dim">${last?`最後交易日 ${esc(last.d)}${w.market==="US"?"（美東）":""}｜量 ${Number(last.v).toLocaleString()}`:"資料不足（抓取失敗，唔用假 0）"} ${alert}</div>
+      <div class="detail">${s?chart(s.bars):""}<div class="dim">MA20 ${fmt(ma20)}｜MA60 ${fmt(ma60)}｜貨幣 ${esc(s?.currency??"")}｜來源 Yahoo Finance，可能延遲</div></div>
+    </div>`;
+  }).join("");
+}
+// ===== 紙上交易 =====
+const ALIASES={nvida:["US","NVDA"],nvidia:["US","NVDA"],"英偉達":["US","NVDA"],tesla:["US","TSLA"],"特斯拉":["US","TSLA"],apple:["US","AAPL"],"蘋果":["US","AAPL"],micron:["US","MU"],"騰訊":["HK","0700"],"阿里巴巴":["HK","9988"],"美團":["HK","3690"],"匯豐":["HK","0005"],"港交所":["HK","0388"],"友邦":["HK","1299"],"平安":["HK","2318"],"小米":["HK","1810"]};
+function normalizeCode(raw,market){
+  const s=String(raw||"").trim(); if(!s) return {err:"請入代號"};
+  const a=ALIASES[s.toLowerCase()]||ALIASES[s];
+  if(a){ if(a[0]!==market) return {err:`「${s}」係${a[0]==="US"?"美股":"港股"} ${a[1]}，請先切換市場做${a[0]==="US"?"美股":"港股"}再落單（唔靜默查錯股）`};
+    return {code:a[1],note:`你輸入「${s}」，已對應到 ${a[1]}`}; }
+  if(market==="HK"){ if(!/^\d{1,5}$/.test(s)) return {err:"港股代號要係數字（例如 0700）或者上面識得嘅名稱"};
+    return {code:s.padStart(4,"0"),note:s.padStart(4,"0")!==s?`已對應到 ${s.padStart(4,"0")}`:""}; }
+  if(!/^[A-Za-z][A-Za-z0-9.\-]{0,9}$/.test(s)) return {err:"美股代號格式唔啱（例如 NVDA）"};
+  return {code:s.toUpperCase(),note:s.toUpperCase()!==s?`已對應到 ${s.toUpperCase()}`:""};
+}
+function validateTpSl(side,ref,tp,sl){
+  if(tp!=null&&!(tp>0))return"TP 必須大過 0"; if(sl!=null&&!(sl>0))return"SL 必須大過 0";
+  if(ref!=null){
+    if(side==="BUY"){ if(tp!=null&&tp<=ref)return`BUY 嘅 TP（${tp}）必須高過限價（${ref}）`;
+      if(sl!=null&&sl>=ref)return`BUY 嘅 SL（${sl}）必須低過限價（${ref}）`; }
+    else{ if(tp!=null&&tp>=ref)return`SELL 嘅 TP（${tp}）必須低過限價（${ref}）`;
+      if(sl!=null&&sl<=ref)return`SELL 嘅 SL（${sl}）必須高過限價（${ref}）`; }
+  }else if(tp!=null&&sl!=null){
+    if(side==="BUY"&&tp<=sl)return"BUY 嘅 TP 必須高過 SL";
+    if(side==="SELL"&&tp>=sl)return"SELL 嘅 TP 必須低過 SL";
+  }
+  return null;
+}
+const ghCfg=()=>({owner:localStorage.getItem("paper_gh_owner")||"",repo:localStorage.getItem("paper_gh_repo")||"",branch:localStorage.getItem("paper_gh_branch")||"main",token:localStorage.getItem("paper_gh_token")||""});
+function refreshPaperMode(){
+  const c=ghCfg(), ok=c.owner&&c.repo&&c.token;
+  $("pSubmit").disabled=!ok;
+  $("paperMode").textContent=ok?`已設定 token（${c.owner}/${c.repo}・${c.branch}），落單會寫入 repo 嘅 data/paper.json，monitor 約 5 分鐘內檢查執行。`
+    :"未設定 token：唯讀模式，落唔到單（唔扮落到）。設定方法見下方「設定 token」。";
+  return ok;
+}
+const b64enc=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const b64dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g,"")),c=>c.charCodeAt(0)));
+async function paperApiUpdate(mutator,msg){
+  const c=ghCfg(); if(!c.owner||!c.repo||!c.token) throw new Error("未設定 token，唯讀模式落唔到單");
+  const url=`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/data/paper.json`;
+  for(let attempt=0;attempt<2;attempt++){
+    const r=await fetch(`${url}?ref=${encodeURIComponent(c.branch)}`,{headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json"}});
+    if(!r.ok) throw new Error(`讀取 paper.json 失敗 HTTP ${r.status}（檢查 token 權限：只限呢個 repo、Contents read/write）`);
+    const meta=await r.json();
+    const paper=JSON.parse(b64dec(meta.content));
+    const out=mutator(paper); if(out&&out.err) throw new Error(out.err);
+    const w=await fetch(url,{method:"PUT",headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json","Content-Type":"application/json"},
+      body:JSON.stringify({message:msg,branch:c.branch,sha:meta.sha,content:b64enc(JSON.stringify(paper,null,1)+"\n")})});
+    if(w.ok) return paper;
+    if(w.status===409&&attempt===0) continue; // sha 衝突：重讀最新再寫
+    throw new Error(`寫入失敗 HTTP ${w.status}`);
+  }
+  throw new Error("寫入衝突，請再試一次");
+}
+let paperData=null;
+async function loadPaper(){
+  try{ paperData=await (await fetch("data/paper.json?t="+Date.now())).json(); }
+  catch(e){ $("paper").innerHTML='<div class="card err">讀唔到 data/paper.json（未 push 上 repo 或者 Pages 未更新）</div>'; return; }
+  renderPaper();
+}
+function renderPaper(){
+  const p=paperData; if(!p)return;
+  const cur=m=>m==="US"?"US$":"HK$";
+  const quotes=p.lastCheck?.quotes||{};
+  const pos=(p.positions||[]).filter(x=>x.status==="open");
+  const ord=(p.orders||[]).filter(x=>x.status==="pending");
+  const trades=[...(p.trades||[])].slice(-20).reverse();
+  const equity=m=>{ let v=p.accounts[m].cash;
+    for(const x of pos.filter(y=>y.market===m)){ const q=quotes[`${m}:${x.code}`]?.price??x.entryPrice;
+      v+=x.side==="LONG"?q*x.shares:-q*x.shares; } return v; };
+  const row=cells=>`<tr>${cells.map(c=>`<td>${c}</td>`).join("")}</tr>`;
+  $("paper").innerHTML=`
+  <div class="grid">
+    <div class="card"><div class="t">虛擬戶口 HK$</div><div class="v">${fmt(p.accounts.HK.cash)}</div><div class="dim">淨值約 ${fmt(equity("HK"))}（初始 ${fmt(p.accounts.HK.initial,0)}，持倉用最後檢查報價計，冇報價用入場價）</div></div>
+    <div class="card"><div class="t">虛擬戶口 US$</div><div class="v">${fmt(p.accounts.US.cash)}</div><div class="dim">淨值約 ${fmt(equity("US"))}（初始 ${fmt(p.accounts.US.initial,0)}）</div></div>
+    <div class="card"><div class="t">Monitor 最後檢查</div><div class="v" style="font-size:15px">${p.lastCheck?esc(p.lastCheck.status):"未檢查過"}</div>
+    <div class="dim">${p.lastCheck?`${new Date(p.lastCheck.time).toLocaleString("zh-HK",{timeZone:"Asia/Hong_Kong"})} HKT（${p.lastCheck.mode==="practice"?"休市練習":"正常"}）<br>${esc(p.lastCheck.detail)}<br>${esc(p.lastCheck.source||"")}`:"等 Actions 第一次跑，或者去 Actions 手動 Run workflow"}</div></div>
+  </div>
+  <div class="card"><b>持倉</b>${pos.length?`<table><tr><th>代號</th><th>方向/股數</th><th>入場</th><th>最後報價</th><th>未實現盈虧</th><th>TP/SL</th><th></th></tr>${pos.map(x=>{
+    const q=quotes[`${x.market}:${x.code}`]?.price;
+    const pnl=q==null?null:(x.side==="LONG"?q-x.entryPrice:x.entryPrice-q)*x.shares;
+    return row([`${esc(x.code)} <span class="badge">${x.market==="US"?"美股":"港股"}</span>`,`${x.side==="LONG"?"好倉":"淡倉"} ${x.shares} 股`,
+      cur(x.market)+fmt(x.entryPrice),q==null?"未有檢查報價":cur(x.market)+fmt(q),
+      pnl==null?"資料不足":`<span class="${cls(pnl)}">${pnl>=0?"+":""}${fmt(pnl)}</span>`,
+      `${x.tp??"—"} / ${x.sl??"—"}`,
+      x.closeRequested?'<span class="dim">平倉申請中，等 monitor</span>':`<button class="ghost" onclick="paperClose('${esc(x.id)}')">申請平倉</button>`]);
+  }).join("")}</table>`:'<div class="dim">空倉（初始狀態，無假持倉）</div>'}</div>
+  <div class="card" style="margin-top:8px"><b>待成交訂單</b>${ord.length?`<table><tr><th>代號</th><th>方向</th><th>單種/限價</th><th>股數</th><th>TP/SL</th><th>落單時間</th><th></th></tr>${ord.map(o=>row([
+    `${esc(o.code)} <span class="badge">${o.market==="US"?"美股":"港股"}</span>`,esc(o.side),
+    o.orderType==="market"?"市價":"限價 "+fmt(o.limitPrice),`${o.shares} 股（${o.lots} 手×${o.sharesPerLot}）`,
+    `${o.tp??"—"} / ${o.sl??"—"}`,new Date(o.createdAt).toLocaleString("zh-HK",{timeZone:"Asia/Hong_Kong"}),
+    o.cancelRequested?'<span class="dim">取消申請中</span>':`<button class="ghost" onclick="paperCancel('${esc(o.id)}')">申請取消</button>`])).join("")}</table>`
+    :'<div class="dim">無待成交訂單</div>'}</div>
+  <div class="card" style="margin-top:8px"><b>成交紀錄（最近 20）</b>${trades.length?`<table><tr><th>時間 HKT</th><th>代號</th><th>買賣</th><th>價/股數</th><th>盈虧</th><th>原因</th></tr>${trades.map(t=>row([
+    new Date(t.time).toLocaleString("zh-HK",{timeZone:"Asia/Hong_Kong"}),`${esc(t.code)} ${t.market==="US"?"美股":"港股"}`,
+    `${esc(t.side)} ${t.action==="OPEN"?"開倉":"平倉"}`,`${cur(t.market)}${fmt(t.price)} × ${t.shares}`,
+    t.pnl==null?"—":`<span class="${cls(t.pnl)}">${t.pnl>=0?"+":""}${fmt(t.pnl)}</span>`,esc(t.reason)+(t.practice?"（練習）":"")])).join("")}</table>`
+    :'<div class="dim">未有成交紀錄</div>'}</div>`;
+}
+async function paperCancel(id){
+  if(!confirm("申請取消呢張紙上訂單？monitor 下次檢查會取消（如果已經到價成交就取消唔到）。"))return;
+  try{ paperData=await paperApiUpdate(p=>{const o=p.orders.find(x=>x.id===id&&x.status==="pending");
+    if(!o)return{err:"訂單已經唔係待成交狀態"}; o.cancelRequested=true;},"paper: 申請取消訂單");
+    renderPaper(); $("pMsg").textContent="已寫入取消申請，等 monitor 下次檢查。";
+  }catch(e){ $("pMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
+}
+async function paperClose(id){
+  if(!confirm("申請平倉？monitor 下次檢查（交易時段內）會用檢查嗰刻實際報價平倉。"))return;
+  try{ paperData=await paperApiUpdate(p=>{const x=p.positions.find(y=>y.id===id&&y.status==="open");
+    if(!x)return{err:"持倉已經唔存在/已平倉"}; x.closeRequested=true;},"paper: 申請平倉");
+    renderPaper(); $("pMsg").textContent="已寫入平倉申請，等 monitor 下次檢查執行。";
+  }catch(e){ $("pMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
+}
+$("pSubmit").onclick=async()=>{
+  const market=$("pMarket").value, side=$("pSide").value, type=$("pType").value;
+  const n=normalizeCode($("pCode").value,market);
+  const lots=Number($("pLots").value), perLot=Number($("pPerLot").value);
+  const limit=type==="limit"?Number($("pLimit").value):null;
+  const tp=$("pTp").value===""?null:Number($("pTp").value);
+  const sl=$("pSl").value===""?null:Number($("pSl").value);
+  const err=n.err||(!(lots>0&&Number.isInteger(lots))?"手數要係正整數":null)
+    ||(!(perLot>0&&Number.isInteger(perLot))?"每手股數要係正整數":null)
+    ||(type==="limit"&&!(limit>0)?"限價單要填大過 0 嘅限價":null)
+    ||validateTpSl(side,limit,tp,sl);
+  if(err){ $("pMsg").innerHTML='<span class="err">'+esc(err)+"</span>"; return; }
+  const shares=lots*perLot;
+  if(!confirm(`紙上單（虛擬資金）：${market==="US"?"美股":"港股"} ${n.code} ${side} ${shares} 股（${lots} 手×${perLot}），${type==="market"?"市價（下次檢查執行）":"限價 "+limit}${tp!=null?"，TP "+tp:""}${sl!=null?"，SL "+sl:""}。寫入 repo？`))return;
+  $("pSubmit").disabled=true;
+  try{
+    paperData=await paperApiUpdate(p=>{ p.orders.push({id:"o-"+Date.now().toString(36),createdAt:new Date().toISOString(),
+      market,code:n.code,side,orderType:type,limitPrice:limit,lots,sharesPerLot:perLot,shares,tp,sl,status:"pending"}); },
+      `paper: 落單 ${market} ${n.code} ${side}`);
+    renderPaper();
+    $("pMsg").textContent=(n.note?n.note+"。":"")+"已寫入 repo，等 monitor 約 5 分鐘內檢查（交易時段內到價先成交，休市唔執行）。";
+  }catch(e){ $("pMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
+  refreshPaperMode();
+};
+// 預填 owner/repo（GitHub Pages 網址推斷，用戶可改）
+(function(){ const c=ghCfg();
+  let owner=c.owner,repo=c.repo;
+  if(!owner&&location.hostname.endsWith(".github.io")) owner=location.hostname.split(".")[0];
+  if(!repo&&location.hostname.endsWith(".github.io")) repo=location.pathname.split("/").filter(Boolean)[0]||"";
+  $("ghOwner").value=owner; $("ghRepo").value=repo; $("ghBranch").value=c.branch;
+  $("ghToken").value=c.token?"••••••••（已儲存，唔顯示）":"";
+  refreshPaperMode();
+})();
+$("ghSave").onclick=()=>{
+  localStorage.setItem("paper_gh_owner",$("ghOwner").value.trim());
+  localStorage.setItem("paper_gh_repo",$("ghRepo").value.trim());
+  localStorage.setItem("paper_gh_branch",$("ghBranch").value.trim()||"main");
+  const t=$("ghToken").value.trim();
+  if(t&&!t.startsWith("•")) localStorage.setItem("paper_gh_token",t);
+  $("ghToken").value=localStorage.getItem("paper_gh_token")?"••••••••（已儲存，唔顯示）":"";
+  $("pMsg").textContent=refreshPaperMode()?"設定已儲存喺本機瀏覽器，而家可以落紙上單。":"設定未齊（要 owner、repo 同 token），仍然唯讀。";
+};
+$("ghClear").onclick=()=>{ for(const k of["paper_gh_owner","paper_gh_repo","paper_gh_branch","paper_gh_token"])localStorage.removeItem(k);
+  $("ghToken").value=""; refreshPaperMode(); $("pMsg").textContent="已清除本機設定同 token，返去唯讀模式。"; };
+
+load();
+loadPaper();
+</script>
+</body>
+</html>
