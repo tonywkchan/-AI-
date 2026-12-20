@@ -48,12 +48,6 @@
    "isExample": true,
    "market": "US",
    "name": "蘋果 Apple"
-  },
-  {
-   "code": "TSLA",
-   "isExample": true,
-   "market": "US",
-   "name": "Tesla 特斯拉"
   }
  ]
 }
