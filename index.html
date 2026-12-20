@@ -35,7 +35,7 @@ h2{font-size:19px;margin:20px 0 10px}
 .infobadge{display:inline-block;background:#e6f4f6;color:#0b5f68;border-radius:6px;padding:1px 7px;font-size:12px;margin:2px 4px 2px 0}
 .stock{cursor:pointer}.stock:hover{border-color:#9db8d8}
 .stock .head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
-.stock .name{font-size:17px;font-weight:800}.stock .price{font-size:18px;font-weight:800;text-align:right}
+.stock .name{font-size:17px;font-weight:800}.stock .headright{text-align:right}.stock .delbtn{background:#eef2f8;color:#41546f;border:0;border-radius:999px;padding:4px 14px;font-size:13px;font-weight:600;margin-left:8px}.stock .delbtn:disabled{opacity:.45}.stock .price{font-size:18px;font-weight:800;text-align:right}
 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px;margin-top:10px}
 .metric{background:#f4f7fc;border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.55}.metric b{display:block;font-size:15px}
 .detail{display:none;margin-top:12px;border-top:1px dashed var(--line);padding-top:12px;cursor:default}
@@ -81,10 +81,22 @@ details.card summary{cursor:pointer;font-weight:700}
 
 <section class="tab active" id="tab-watch">
 <h2>觀察清單</h2>
+<div class="card">
+<b>新增股票到觀察清單</b>
+<div class="dim" id="watchMode">未設定 token：加／刪唔到（唔扮加到）。Token 設定喺「紙上交易」分頁下方，共用同一個。</div>
+<div class="form">
+<label>市場<select id="wMarket"><option value="HK">港股 HK$</option><option value="US">美股 US$</option></select></label>
+<label>代號／名稱<input id="wCode" placeholder="0700／700／騰訊／NVDA／nvida／英偉達"></label>
+<label>名稱（可選填）<input id="wName" placeholder="唔填就用代號"></label>
+</div>
+<p><button id="wAdd" disabled>新增到觀察清單（寫入 watchlist.json）</button></p>
+<div class="dim" id="wMsg"></div>
+<div class="dim">寫入後要等下一次定時抓取（07:10／16:00／21:00 HKT）或去 Actions 手動 Run workflow 先更新數據，頁面清單唔會即時變。<b>Public repo 嘅觀察清單任何人睇到。</b></div>
+</div>
 <div class="toolbar"><label>排序 <select id="sortSel">
 <option value="default">清單次序</option><option value="pctDesc">漲幅高→低</option><option value="pctAsc">跌幅大→小</option>
 <option value="volRatio">量比高→低</option><option value="alerts">警示多→少</option></select></label>
-<span class="dim">㩒股票卡展開技術分析。GitHub 版加／刪股票：改 repo 嘅 <code>watchlist.json</code>，下一次抓取生效（唔可以喺頁面即時新增）。</span></div>
+<span class="dim">㩒股票卡展開技術分析。加／刪股票會寫入 repo 嘅 <code>watchlist.json</code>，下一次抓取生效。</span></div>
 <div class="card dim"><b>警示公式（真計算）：</b>跌破 MA20／MA60＝最後收市 &lt; 20／60 日平均收市；量異常放大＝最後成交量 ≥ 前 20 日平均量 2 倍；價跌量增／價升量增＝當日跌／升且量比 ≥1.5；接近 60 日高／低＝距 60 日最高／最低 ≤2%；RSI 超買 ≥70、超賣 ≤30。量比＝最後成交量 ÷ 前 20 日平均量（唔計當日）；成交量為 0 或缺失時量比顯示資料不足，唔用假 0。</div>
 <div id="stocks"></div>
 </section>
@@ -152,7 +164,7 @@ details.card summary{cursor:pointer;font-weight:700}
     </details>
   </div>
   
-<p class="dim">改觀察清單：改 repo 入面嘅 <code>watchlist.json</code>（GitHub 網頁㩒鉛筆改都得），下一次定時抓取或去 Actions 㩒 Run workflow 就生效。範例股票唔係持股，可自由刪除。</p>
+<p class="dim">改觀察清單：喺「觀察清單」分頁頂部新增、每張卡右上角刪除（寫入 <code>watchlist.json</code>），或者直接改 repo 個檔；下一次定時抓取或去 Actions 㩒 Run workflow 生效。範例股票唔係持股，可自由刪除。</p>
 </section>
 
 <section class="tab" id="tab-discipline">
@@ -174,7 +186,7 @@ details.card summary{cursor:pointer;font-weight:700}
 <p><b>預測：</b>隔日參考按偏多→盤整→偏空分組；看空警示成立時保留偏空，不降盤整。命中率只計已評估真記錄，樣本不足明示，唔用假數。</p>
 <p><b>指標公式：</b>MA＝簡單移動平均；MACD＝EMA12−EMA26，訊號線 EMA9；KD＝9 日 RSV 平滑 K/D（1/3）；RSI＝14 日 Wilder 平滑；量比＝最後量 ÷ 前 20 日平均量。</p>
 <p><b>攞唔到嘅數據：</b>恒指期貨夜盤、南向逐股淨買入、官方現金流、披露易自動公告、沽空官方數據，免費來源未核實，一律明示 NOT_AVAILABLE／資料不足，唔扮有、唔估算。</p>
-<p><b>GitHub 版限制：</b>加／刪觀察股票要改 <code>watchlist.json</code> 等下一次抓取；Actions 排程可能延遲；public repo 嘅清單、預測、紙上訂單任何人睇到；報價延遲，唔係即時盤中報價。</p>
+<p><b>GitHub 版限制：</b>加／刪觀察股票寫入 <code>watchlist.json</code> 後要等下一次抓取先更新數據；Actions 排程可能延遲；public repo 嘅清單、預測、紙上訂單任何人睇到；報價延遲，唔係即時盤中報價。</p>
 <p><b>貨幣：</b>HK$／US$ 分開顯示同計算，金額唔混合加總；清單平均只計漲跌 %。</p>
 <p>本頁係試算分析，唔係投資建議。</p>
 </div>
@@ -309,7 +321,8 @@ function stockCard(m){
   return `<div class="card stock" id="stock-${m.w.market}-${esc(m.w.code)}">
     <div class="head" onclick="toggleStock('${m.w.market}','${esc(m.w.code)}')">
       <div class="name">${esc(m.w.code)} ${esc(m.w.name)} <span class="badge">${m.w.market==="US"?"美股":"港股"}${m.w.isExample?"・範例":""}</span></div>
-      <div class="price ${cls(m.pct)}">${cur}${fmt(m.s?.price)}<br><span style="font-size:14px">${signPct(m.pct)}</span></div>
+      <div class="headright"><span class="dim">${m.last?esc(m.last.d):""}</span><button class="delbtn" data-del="${m.w.market}:${esc(m.w.code)}" onclick="event.stopPropagation();watchDelete('${m.w.market}','${esc(m.w.code)}','${esc(m.w.name)}')">刪除</button>
+      <div class="price ${cls(m.pct)}">${cur}${fmt(m.s?.price)}<br><span style="font-size:14px">${signPct(m.pct)}</span></div></div>
     </div>
     <div class="dim">${m.last?`最後交易日 ${esc(m.last.d)}${m.w.market==="US"?"（美東）":""}｜量 ${Number(m.last.v).toLocaleString()}｜來源 Yahoo Finance，可能延遲，休市顯示最後收市價`:"資料不足（抓取失敗，唔用假 0）"}</div>
     <div>${m.alerts.length?m.alerts.map(a=>`<span class="alertbadge">⚠ ${esc(a)}</span>`).join(""):'<span class="infobadge">無價量警示</span>'}</div>
@@ -337,7 +350,8 @@ function renderStocks(){
   if(v==="pctAsc")arr.sort((a,b)=>(a.pct??1e9)-(b.pct??1e9));
   if(v==="volRatio")arr.sort((a,b)=>(b.volRatio??-1)-(a.volRatio??-1));
   if(v==="alerts")arr.sort((a,b)=>b.alerts.length-a.alerts.length);
-  $("stocks").innerHTML=arr.length?arr.map(stockCard).join(""):'<div class="card dim">觀察清單係空。改 watchlist.json 加股票，下一次抓取生效。</div>';
+  $("stocks").innerHTML=arr.length?arr.map(stockCard).join(""):'<div class="card dim">觀察清單係空。用上面新增股票，下一次抓取生效。</div>';
+  refreshWatchMode();
 }
 // ===== 六宮格 + 回測 =====
 function sixCells(m){
@@ -503,7 +517,7 @@ const ALIASES={nvida:["US","NVDA"],nvidia:["US","NVDA"],"英偉達":["US","NVDA"
 function normalizeCode(raw,market){
   const s=String(raw||"").trim(); if(!s) return {err:"請入代號"};
   const a=ALIASES[s.toLowerCase()]||ALIASES[s];
-  if(a){ if(a[0]!==market) return {err:`「${s}」係${a[0]==="US"?"美股":"港股"} ${a[1]}，請先切換市場做${a[0]==="US"?"美股":"港股"}再落單（唔靜默查錯股）`};
+  if(a){ if(a[0]!==market) return {err:`「${s}」係${a[0]==="US"?"美股":"港股"} ${a[1]}，請先切換市場做${a[0]==="US"?"美股":"港股"}再試（唔靜默查錯股）`};
     return {code:a[1],note:`你輸入「${s}」，已對應到 ${a[1]}`}; }
   if(market==="HK"){ if(!/^\d{1,5}$/.test(s)) return {err:"港股代號要係數字（例如 0700）或者上面識得嘅名稱"};
     return {code:s.padStart(4,"0"),note:s.padStart(4,"0")!==s?`已對應到 ${s.padStart(4,"0")}`:""}; }
@@ -529,6 +543,7 @@ function refreshPaperMode(){
   $("pSubmit").disabled=!ok;
   $("paperMode").textContent=ok?`已設定 token（${c.owner}/${c.repo}・${c.branch}），落單會寫入 repo 嘅 data/paper.json，monitor 約 5 分鐘內檢查執行。`
     :"未設定 token：唯讀模式，落唔到單（唔扮落到）。設定方法見下方「設定 token」。";
+  if(typeof refreshWatchMode==="function") refreshWatchMode();
   return ok;
 }
 const b64enc=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
@@ -550,6 +565,64 @@ async function paperApiUpdate(mutator,msg){
   }
   throw new Error("寫入衝突，請再試一次");
 }
+
+// ===== 觀察清單新增/刪除（共用紙上交易 token 設定）=====
+async function watchlistApiUpdate(mutator,msg){
+  const c=ghCfg(); if(!c.owner||!c.repo||!c.token) throw new Error("未設定 token，加／刪唔到（去「紙上交易」分頁下方設定 token）");
+  const url=`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/watchlist.json`;
+  for(let attempt=0;attempt<2;attempt++){
+    const r=await fetch(`${url}?ref=${encodeURIComponent(c.branch)}`,{headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json"}});
+    if(!r.ok) throw new Error(`讀取 watchlist.json 失敗 HTTP ${r.status}（檢查 token 權限：只限呢個 repo、Contents read/write）`);
+    const meta=await r.json();
+    const wl=JSON.parse(b64dec(meta.content));
+    if(!Array.isArray(wl.stocks)) wl.stocks=[];
+    const out=mutator(wl); if(out&&out.err) throw new Error(out.err);
+    const w=await fetch(url,{method:"PUT",headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json","Content-Type":"application/json"},
+      body:JSON.stringify({message:msg,branch:c.branch,sha:meta.sha,content:b64enc(JSON.stringify(wl,null,1)+"\n")})});
+    if(w.ok) return wl;
+    if(w.status===409&&attempt===0) continue;
+    throw new Error(`寫入失敗 HTTP ${w.status}`);
+  }
+  throw new Error("寫入衝突，請再試一次");
+}
+function refreshWatchMode(){
+  const c=ghCfg(), ok=!!(c.owner&&c.repo&&c.token);
+  const add=$("wAdd"); if(add) add.disabled=!ok;
+  document.querySelectorAll("[data-del]").forEach(b=>b.disabled=!ok);
+  const wm=$("watchMode");
+  if(wm) wm.textContent=ok?`已設定 token（${c.owner}/${c.repo}・${c.branch}），新增／刪除會寫入 watchlist.json，下一次抓取生效。`
+    :"未設定 token：加／刪唔到（唔扮加到）。Token 設定喺「紙上交易」分頁下方，共用同一個。";
+  return ok;
+}
+const watchPendingMsg=action=>`已寫入 watchlist.json（${action}）。要等下一次定時抓取（07:10／16:00／21:00 HKT）或去 Actions 手動 Run workflow 先更新數據，頁面清單暫時唔會變（待更新）。`;
+async function watchDelete(market,code,name){
+  if(!confirm(`刪除觀察股票 ${code} ${name}（${market==="US"?"美股":"港股"}）？\n刪除會寫入 watchlist.json，下一次抓取（07:10／16:00／21:00）或手動 Run workflow 後生效；預測記錄會保留。`))return;
+  try{
+    await watchlistApiUpdate(wl=>{
+      const i=wl.stocks.findIndex(x=>x.market===market&&x.code===code);
+      if(i<0) return {err:`watchlist.json 入面搵唔到 ${market} ${code}（可能已經刪咗）`};
+      wl.stocks.splice(i,1);
+    },`watchlist: 刪除 ${market} ${code}`);
+    $("wMsg").textContent=watchPendingMsg(`刪除 ${code} ${name}`);
+  }catch(e){ $("wMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
+}
+$("wAdd").onclick=async()=>{
+  const market=$("wMarket").value;
+  const n=normalizeCode($("wCode").value,market);
+  if(n.err){ $("wMsg").innerHTML='<span class="err">'+esc(n.err)+"</span>"; return; }
+  const name=$("wName").value.trim()||n.code;
+  if(!confirm(`新增觀察股票：${market==="US"?"美股":"港股"} ${n.code} ${name}，寫入 watchlist.json？下一次抓取後先有數據。`))return;
+  $("wAdd").disabled=true;
+  try{
+    await watchlistApiUpdate(wl=>{
+      if(wl.stocks.some(x=>x.market===market&&x.code===n.code)) return {err:`${market} ${n.code} 已經喺觀察清單，唔重複加`};
+      wl.stocks.push({code:n.code,market,name});
+    },`watchlist: 新增 ${market} ${n.code}`);
+    $("wMsg").textContent=(n.note?n.note+"。":"")+watchPendingMsg(`新增 ${n.code} ${name}`);
+    $("wCode").value=""; $("wName").value="";
+  }catch(e){ $("wMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
+  refreshWatchMode();
+};
 let paperData=null;
 async function loadPaper(){
   try{ paperData=await (await fetch("data/paper.json?t="+Date.now())).json(); }
