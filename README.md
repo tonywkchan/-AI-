@@ -22,7 +22,7 @@
 
 **落單要 token（一次設定）**：
 
-1. 去 https://github.com/settings/personal-access-tokens/new 開 fine-grained token：Repository access 揀 **Only select repositories → 只揀呢個 repo**；Permissions → Contents 揀 **Read and write**；其他權限唔使俾。到期日自己揀（到期要重新開過）。
+1. 去 https://github.com/settings/personal-access-tokens/new 開 fine-grained token：Repository access 揀 **Only select repositories → 只揀呢個 repo**；Permissions → Contents 揀 **Read and write**、Actions 揀 **Read and write**（即刻抓取觸發 workflow 要用；舊 token 冇 Actions 權限就去 https://github.com/settings/personal-access-tokens 改權限或開過新 token，頁面觸發失敗會明示 HTTP 403/404，唔扮成功）；其他權限唔使俾。到期日自己揀（到期要重新開過）。
 2. 喺頁面紙上交易區塊展開「設定 token」，填 owner／repo／branch（Pages 網址會自動預填）同貼入 token，㩒儲存。Token **只存喺你瀏覽器 localStorage**，唔入程式碼、唔傳去 GitHub 以外任何地方；唔好將 token 貼去聊天、唔好 commit 入 repo。
 3. 之後落單經 GitHub Contents API 寫入 `data/paper.json`（寫入前讀最新 sha，衝突會重讀再寫）。冇 token 時頁面係唯讀，落唔到單，唔扮落到。
 
@@ -35,9 +35,11 @@
 - 想休市練習：Actions →「紙上交易 monitor」→ Run workflow → 勾 practice，會用最後收市價執行，成交紀錄標明練習，唔好當真市況。
 - 重置戶口：直接改 `data/paper.json`（cash 改返初始、orders/positions/trades 清空）再 commit，或者叫小豬幫手。
 
-## 改觀察清單
+## 改觀察清單＋即刻抓取
 
-改 `watchlist.json`（GitHub 網頁㩒鉛筆改都得）：港股 code 用 4 位數字（`0700`），美股用 ticker（`NVDA`）。下一次定時抓取或手動 Run workflow 生效。預測記錄會保留，命中率繼續累積。
+喺頁面觀察清單頂部新增、每張卡右上角刪除（寫入 `watchlist.json`，要 token），或者直接改 `watchlist.json`（GitHub 網頁㩒鉛筆改都得）：港股 code 用 4 位數字（`0700`），美股用 ticker（`NVDA`）。預測記錄會保留，命中率繼續累積。
+
+**即刻抓取**：頁面新增／刪除成功後會自動觸發 GitHub Actions fetch workflow（manual slot），頁面顯示「抓取中…」並輪詢 `data/dashboard.json`，新數據到咗（約 1–3 分鐘）自動更新，新增股由待抓取卡變正常行情卡、刪除確認消失；等超過 3 分鐘會明示超時同俾 Actions 連結，唔無限等。亦可隨時㩒觀察清單頂部「即刻抓取／Refresh」掣手動觸發。觸發要 token 有 **Actions Read and write** 權限（見上面 token 設定）；冇權限 API 回 403/404，頁面會明示要加權限，唔扮觸發到。抓取期間加／刪／Refresh 掣會 disable 防重複；連續加／刪嘅抓取會排隊逐個觸發，唔會漏。
 
 ## 真實限制
 
