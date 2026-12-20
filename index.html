@@ -231,8 +231,11 @@ const isPendingDeleted=(market,code)=>PENDING.deleted.some(x=>x.market===market&
 function reconcilePending(){
   if(!DASH)return;
   const inDash=new Set((DASH.watchlist||[]).map(w=>pKey(w.market,w.code)));
+  const dashAt=Date.parse(DASH.fetchedAt||"")||0;
   const before=JSON.stringify(PENDING);
-  PENDING.deleted=PENDING.deleted.filter(x=>inDash.has(pKey(x.market,x.code)));
+  // 刪除待確認：只有「抓取時間新過刪除時間、而且數據檔已冇嗰隻」先算確認完成；
+  // 數據檔未更新（fetchedAt 舊過刪除時間）就繼續隱藏，唔好因為任何原因提早清走記錄令張卡返生。
+  PENDING.deleted=PENDING.deleted.filter(x=>inDash.has(pKey(x.market,x.code))||!(dashAt>(Date.parse(x.at||"")||0)));
   PENDING.added=PENDING.added.filter(x=>!inDash.has(pKey(x.market,x.code)));
   if(JSON.stringify(PENDING)!==before)savePending(PENDING);
 }
@@ -617,8 +620,9 @@ async function paperApiUpdate(mutator,msg){
 async function watchlistApiUpdate(mutator,msg){
   const c=ghCfg(); if(!c.owner||!c.repo||!c.token) throw new Error("未設定 token，加／刪唔到（去「紙上交易」分頁下方設定 token）");
   const url=`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/watchlist.json`;
-  for(let attempt=0;attempt<2;attempt++){
-    const r=await fetch(`${url}?ref=${encodeURIComponent(c.branch)}`,{headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json"}});
+  for(let attempt=0;attempt<4;attempt++){
+    // 加時間戳避免讀到 GitHub API/CDN 快取嘅舊 sha 同舊內容（連續加／刪時最易撞）
+    const r=await fetch(`${url}?ref=${encodeURIComponent(c.branch)}&t=${Date.now()}`,{headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json"}});
     if(!r.ok) throw new Error(`讀取 watchlist.json 失敗 HTTP ${r.status}（檢查 token 權限：只限呢個 repo、Contents read/write）`);
     const meta=await r.json();
     const wl=JSON.parse(b64dec(meta.content));
@@ -627,39 +631,54 @@ async function watchlistApiUpdate(mutator,msg){
     const w=await fetch(url,{method:"PUT",headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json","Content-Type":"application/json"},
       body:JSON.stringify({message:msg,branch:c.branch,sha:meta.sha,content:b64enc(JSON.stringify(wl,null,1)+"\n")})});
     if(w.ok) return wl;
-    if(w.status===409&&attempt===0) continue;
+    if(w.status===409&&attempt<3){ await new Promise(res=>setTimeout(res,600*(attempt+1))); continue; }
     throw new Error(`寫入失敗 HTTP ${w.status}`);
   }
   throw new Error("寫入衝突，請再試一次");
 }
+// 加／刪操作序列化：連續撳多隻刪除都逐個做，唔會並發讀寫 watchlist.json 互相覆寫
+let watchQueue=Promise.resolve(),watchBusy=false;
+function enqueueWatch(fn){
+  const run=async()=>{ watchBusy=true; refreshWatchMode();
+    try{ await fn(); }finally{ watchBusy=false; refreshWatchMode(); } };
+  watchQueue=watchQueue.then(run,run);
+  return watchQueue;
+}
 function refreshWatchMode(){
-  const c=ghCfg(), ok=!!(c.owner&&c.repo&&c.token);
+  const c=ghCfg(), hasToken=!!(c.owner&&c.repo&&c.token), ok=hasToken&&!watchBusy;
   const add=$("wAdd"); if(add) add.disabled=!ok;
   document.querySelectorAll("[data-del]").forEach(b=>b.disabled=!ok);
   const wm=$("watchMode");
-  if(wm) wm.textContent=ok?`已設定 token（${c.owner}/${c.repo}・${c.branch}），新增／刪除會寫入 watchlist.json，頁面即刻反映，待下次抓取確認。`
-    :"未設定 token：加／刪唔到（唔扮加到）。Token 設定喺「紙上交易」分頁下方，共用同一個。";
+  if(wm) wm.textContent=!hasToken?"未設定 token：加／刪唔到（唔扮加到）。Token 設定喺「紙上交易」分頁下方，共用同一個。"
+    :watchBusy?"寫入 watchlist.json 中…完成後頁面即刻反映，唔使等。"
+    :`已設定 token（${c.owner}/${c.repo}・${c.branch}），新增／刪除會寫入 watchlist.json，頁面即刻反映，待下次抓取確認。`;
   return ok;
 }
 const watchPendingMsg=action=>`已寫入 watchlist.json（${action}），頁面已即刻反映，待下次抓取（07:10／16:00／21:00 HKT 或手動 Run workflow）確認。`;
-async function watchDelete(market,code,name){
+function watchDelete(market,code,name){
   if(!confirm(`刪除觀察股票 ${code} ${name}（${market==="US"?"美股":"港股"}）？\n刪除會寫入 watchlist.json，頁面即刻隱藏，待下次抓取（07:10／16:00／21:00）或手動 Run workflow 確認；預測記錄會保留。`))return;
+  return enqueueWatch(async()=>{
   try{
     await watchlistApiUpdate(wl=>{
       const i=wl.stocks.findIndex(x=>x.market===market&&x.code===code);
       if(i<0) return {err:`watchlist.json 入面搵唔到 ${market} ${code}（可能已經刪咗）`};
       wl.stocks.splice(i,1);
     },`watchlist: 刪除 ${market} ${code}`);
-    // 成功先至即刻反映：待抓取新增嘅直接移除待確認；數據檔仲有嘅記低待確認刪除並隱藏
+    // 成功先至即刻反映。先 reload pending 再 merge，避免舊 state 覆寫之前刪除嘅記錄。
+    PENDING=loadPending();
     const wasPendingAdded=PENDING.added.some(x=>x.market===market&&x.code===code);
     PENDING.added=PENDING.added.filter(x=>!(x.market===market&&x.code===code));
-    const inDash=(DASH?.watchlist||[]).some(w=>w.market===market&&w.code===code);
-    if(inDash&&!isPendingDeleted(market,code))PENDING.deleted.push({market,code,name,at:new Date().toISOString()});
+    // 無論數據檔而家有冇呢隻都記低待確認刪除（DASH 未載入／已更新都唔會漏）；
+    // reconcilePending 會喺抓取時間新過刪除時間、數據確認消失後先清除。
+    if(!isPendingDeleted(market,code))PENDING.deleted.push({market,code,name,at:new Date().toISOString()});
     savePending(PENDING);
     if(DASH)renderAll();
+    // 保險：直接移除 DOM 卡，確保連續刪除每隻都即刻消失，唔靠 render 一條路
+    document.getElementById("stock-"+market+"-"+code)?.remove();
     $("wMsg").textContent=wasPendingAdded?`已刪除待抓取股票 ${code} ${name}（已寫入 watchlist.json）。`
       :`已刪除 ${code} ${name}，頁面已即刻隱藏，待下次抓取確認。`;
   }catch(e){ $("wMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
+  });
 }
 $("wAdd").onclick=async()=>{
   const market=$("wMarket").value;
@@ -667,13 +686,14 @@ $("wAdd").onclick=async()=>{
   if(n.err){ $("wMsg").innerHTML='<span class="err">'+esc(n.err)+"</span>"; return; }
   const name=$("wName").value.trim()||n.code;
   if(!confirm(`新增觀察股票：${market==="US"?"美股":"港股"} ${n.code} ${name}，寫入 watchlist.json？頁面即刻顯示待抓取卡，下一次抓取後先有行情數據。`))return;
-  $("wAdd").disabled=true;
+  return enqueueWatch(async()=>{
   try{
     await watchlistApiUpdate(wl=>{
       if(wl.stocks.some(x=>x.market===market&&x.code===n.code)) return {err:`${market} ${n.code} 已經喺觀察清單，唔重複加`};
       wl.stocks.push({code:n.code,market,name});
     },`watchlist: 新增 ${market} ${n.code}`);
-    // 成功先至即刻反映：取消同股待確認刪除；數據檔未有嘅記低待抓取並顯示待抓取卡
+    // 成功先至即刻反映：先 reload pending 再 merge；取消同股待確認刪除，數據檔未有嘅記低待抓取
+    PENDING=loadPending();
     PENDING.deleted=PENDING.deleted.filter(x=>!(x.market===market&&x.code===n.code));
     const inDash=(DASH?.watchlist||[]).some(w=>w.market===market&&w.code===n.code);
     if(!inDash&&!PENDING.added.some(x=>x.market===market&&x.code===n.code))
@@ -685,7 +705,7 @@ $("wAdd").onclick=async()=>{
       :`已新增 ${n.code} ${name}，頁面已即刻顯示待抓取卡，待下次抓取有行情數據。`);
     $("wCode").value=""; $("wName").value="";
   }catch(e){ $("wMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
-  refreshWatchMode();
+  });
 };
 let paperData=null;
 async function loadPaper(){
