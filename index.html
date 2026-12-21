@@ -130,8 +130,11 @@ details.card summary{cursor:pointer;font-weight:700}
 <section class="tab" id="tab-paper">
 <h2>紙上交易（虛擬資金，唔係真交易）</h2>
   <div class="warn">⚠ 紙上交易用虛擬資金（HK$1,000,000／US$100,000），唔會落真單、唔係投資建議。
-  訂單寫入 repo 嘅 <code>data/paper.json</code>，GitHub Actions 約每 5 分鐘背後 monitor（閂咗網頁照跑），到價自動執行 BUY／SELL／TP／SL。
+  訂單寫入 repo 嘅 <code>data/paper.json</code>；落單／取消／平倉寫入成功後，頁面會自動觸發 GitHub Actions monitor 即刻檢查（約 1–3 分鐘，唔使齋等排程），亦可㩒「即刻檢查紙上單」手動觸發；排程約每 5 分鐘背後 monitor 做後備（閂咗網頁照跑，排程可能延遲／被丟棄），到價自動執行 BUY／SELL／TP／SL。
   <b>Public repo 嘅話，訂單、持倉同成交紀錄任何人睇到。</b>報價係 Yahoo 延遲價＋排程可能延遲，成交價係檢查嗰刻實際報價，跳空唔會啱啱好 TP/SL 價。</div>
+  <p><button id="paperCheckNow" disabled>即刻檢查紙上單</button>
+  <span class="dim">取消／平倉申請卡住、或者想即刻知到價未，㩒呢個觸發 monitor 檢查（約 1–3 分鐘）。</span></p>
+  <div id="paperMonitorMsg" class="dim" style="margin:6px 0"></div>
   <div id="paper"><div class="card dim">載入緊 data/paper.json…</div></div>
 
   <div class="card" style="margin-top:10px">
@@ -155,7 +158,7 @@ details.card summary{cursor:pointer;font-weight:700}
       <div class="dim" style="margin-top:6px">
         1. 去 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> 開 fine-grained token：Repository access 揀 <b>Only select repositories → 只揀呢個 repo</b>；Permissions → Contents 揀 <b>Read and write</b>、Actions 揀 <b>Read and write</b>（即刻抓取觸發 workflow 要用；舊 token 冇 Actions 權限嘅話，去 <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">github.com/settings/personal-access-tokens</a> 改權限或者開過新 token）；其他唔使俾。<br>
         2. 將 token 貼入下面，連同 repo 資料一齊儲存。Token 只存喺你瀏覽器 localStorage，唔入程式碼、唔傳去 GitHub 以外任何地方；唔好將 token 貼去聊天或 commit 入 repo。<br>
-        3. 之後落單／取消／平倉申請會經 GitHub Contents API 寫入 <code>data/paper.json</code>，monitor 下次檢查（約 5 分鐘內，排程可能延遲）執行。
+        3. 之後落單／取消／平倉申請會經 GitHub Contents API 寫入 <code>data/paper.json</code>，並自動觸發 paper-monitor workflow 即刻檢查（約 1–3 分鐘，期間顯示「monitor 執行中…」）；排程約每 5 分鐘做後備，但排程可能延遲／被丟棄，唔好齋等。觸發 workflow 要 token 有 Actions Read and write。
       </div>
       <div class="form">
         <label>GitHub 帳戶 owner<input id="ghOwner" placeholder="tonywkchan"></label>
@@ -602,11 +605,13 @@ function validateTpSl(side,ref,tp,sl){
   }
   return null;
 }
+let paperMonitorBusy=false;
 const ghCfg=()=>({owner:localStorage.getItem("paper_gh_owner")||"",repo:localStorage.getItem("paper_gh_repo")||"",branch:localStorage.getItem("paper_gh_branch")||"main",token:localStorage.getItem("paper_gh_token")||""});
 function refreshPaperMode(){
   const c=ghCfg(), ok=c.owner&&c.repo&&c.token;
   $("pSubmit").disabled=!ok;
-  $("paperMode").textContent=ok?`已設定 token（${c.owner}/${c.repo}・${c.branch}），落單會寫入 repo 嘅 data/paper.json，monitor 約 5 分鐘內檢查執行。`
+  const pc=$("paperCheckNow"); if(pc) pc.disabled=!ok||paperMonitorBusy;
+  $("paperMode").textContent=ok?`已設定 token（${c.owner}/${c.repo}・${c.branch}），落單／取消／平倉寫入 data/paper.json 後會自動觸發 monitor 即刻檢查（約 1–3 分鐘）。`
     :"未設定 token：唯讀模式，落唔到單（唔扮落到）。設定方法見下方「設定 token」。";
   if(typeof refreshWatchMode==="function") refreshWatchMode();
   return ok;
@@ -847,7 +852,7 @@ function renderPaper(){
     <div class="card"><div class="t">虛擬戶口 HK$</div><div class="v">${fmt(p.accounts.HK.cash)}</div><div class="dim">淨值約 ${fmt(equity("HK"))}（初始 ${fmt(p.accounts.HK.initial,0)}，持倉用最後檢查報價計，冇報價用入場價）</div></div>
     <div class="card"><div class="t">虛擬戶口 US$</div><div class="v">${fmt(p.accounts.US.cash)}</div><div class="dim">淨值約 ${fmt(equity("US"))}（初始 ${fmt(p.accounts.US.initial,0)}）</div></div>
     <div class="card"><div class="t">Monitor 最後檢查</div><div class="v" style="font-size:15px">${p.lastCheck?esc(p.lastCheck.status):"未檢查過"}</div>
-    <div class="dim">${p.lastCheck?`${new Date(p.lastCheck.time).toLocaleString("zh-HK",{timeZone:"Asia/Hong_Kong"})} HKT（${p.lastCheck.mode==="practice"?"休市練習":"正常"}）<br>${esc(p.lastCheck.detail)}<br>${esc(p.lastCheck.source||"")}`:"等 Actions 第一次跑，或者去 Actions 手動 Run workflow"}</div></div>
+    <div class="dim">${p.lastCheck?`${new Date(p.lastCheck.time).toLocaleString("zh-HK",{timeZone:"Asia/Hong_Kong"})} HKT（${p.lastCheck.mode==="practice"?"休市練習":"正常"}）<br>${esc(p.lastCheck.detail)}<br>${esc(p.lastCheck.source||"")}`:"未有 monitor 檢查記錄：㩒上面「即刻檢查紙上單」觸發，或者等排程（可能延遲）"}</div></div>
   </div>
   <div class="card"><b>持倉</b>${pos.length?`<table><tr><th>代號</th><th>方向/股數</th><th>入場</th><th>最後報價</th><th>未實現盈虧</th><th>TP/SL</th><th></th></tr>${pos.map(x=>{
     const q=quotes[`${x.market}:${x.code}`]?.price;
@@ -856,13 +861,13 @@ function renderPaper(){
       cur(x.market)+fmt(x.entryPrice),q==null?"未有檢查報價":cur(x.market)+fmt(q),
       pnl==null?"資料不足":`<span class="${cls(pnl)}">${pnl>=0?"+":""}${fmt(pnl)}</span>`,
       `${x.tp??"—"} / ${x.sl??"—"}`,
-      x.closeRequested?'<span class="dim">平倉申請中，等 monitor</span>':`<button class="ghost" onclick="paperClose('${esc(x.id)}')">申請平倉</button>`]);
+      x.closeRequested?'<span class="dim">平倉申請中，monitor 執行中／待檢查（可㩒即刻檢查紙上單）</span>':`<button class="ghost" onclick="paperClose('${esc(x.id)}')">申請平倉</button>`]);
   }).join("")}</table>`:'<div class="dim">空倉（初始狀態，無假持倉）</div>'}</div>
   <div class="card" style="margin-top:8px"><b>待成交訂單</b>${ord.length?`<table><tr><th>代號</th><th>方向</th><th>單種/限價</th><th>股數</th><th>TP/SL</th><th>落單時間</th><th></th></tr>${ord.map(o=>row([
     `${esc(o.code)} <span class="badge">${o.market==="US"?"美股":"港股"}</span>`,esc(o.side),
     o.orderType==="market"?"市價":"限價 "+fmt(o.limitPrice),`${o.shares} 股（${o.lots} 手×${o.sharesPerLot}）`,
     `${o.tp??"—"} / ${o.sl??"—"}`,new Date(o.createdAt).toLocaleString("zh-HK",{timeZone:"Asia/Hong_Kong"}),
-    o.cancelRequested?'<span class="dim">取消申請中</span>':`<button class="ghost" onclick="paperCancel('${esc(o.id)}')">申請取消</button>`])).join("")}</table>`
+    o.cancelRequested?'<span class="dim">取消申請中，monitor 執行中／待檢查（可㩒即刻檢查紙上單）</span>':`<button class="ghost" onclick="paperCancel('${esc(o.id)}')">申請取消</button>`])).join("")}</table>`
     :'<div class="dim">無待成交訂單</div>'}</div>
   <div class="card" style="margin-top:8px"><b>成交紀錄（最近 20）</b>${trades.length?`<table><tr><th>時間 HKT</th><th>代號</th><th>買賣</th><th>價/股數</th><th>盈虧</th><th>原因</th></tr>${trades.map(t=>row([
     new Date(t.time).toLocaleString("zh-HK",{timeZone:"Asia/Hong_Kong"}),`${esc(t.code)} ${t.market==="US"?"美股":"港股"}`,
@@ -870,19 +875,105 @@ function renderPaper(){
     t.pnl==null?"—":`<span class="${cls(t.pnl)}">${t.pnl>=0?"+":""}${fmt(t.pnl)}</span>`,esc(t.reason)+(t.practice?"（練習）":"")])).join("")}</table>`
     :'<div class="dim">未有成交紀錄</div>'}</div>`;
 }
+
+// ===== 紙上 monitor 即刻觸發：dispatch paper-monitor.yml + 輪詢 paper.json =====
+// 背景：Actions */5 排程延遲／被丟棄時，取消申請會一直「取消申請中」。
+// 所以落單／取消／平倉寫入成功後主動 dispatch，唔齋等排程；排程只做後備。
+const PAPER_TIMEOUT_MS=globalThis.__PAPER_TIMEOUT_MS||3*60*1000;
+const PAPER_POLL_MS=globalThis.__PAPER_POLL_MS||8000;
+function showPaperMsg(msg,isErr){
+  const html=isErr?'<span class="err">'+esc(msg)+"</span>":esc(msg);
+  const pm=$("pMsg"); if(pm)pm.innerHTML=html;
+  const mm=$("paperMonitorMsg");
+  if(mm){mm.innerHTML='<div class="card" style="border:2px solid '+(isErr?"#c0392b":"#1a7f4b")+';font-weight:700">'+html+'</div>';
+    if(isErr&&mm.scrollIntoView)mm.scrollIntoView({behavior:"smooth",block:"center"});}
+}
+async function dispatchPaperMonitor(){
+  const c=ghCfg();
+  if(!c.owner||!c.repo||!c.token) throw new Error("未設定 token，觸發唔到 monitor（去紙上交易分頁下方設定 token，要 Contents + Actions Read and write）");
+  const triggeredAt=Date.now();
+  const r=await fetchTimeout(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/actions/workflows/paper-monitor.yml/dispatches`,
+    {method:"POST",headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json","Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},
+     body:JSON.stringify({ref:c.branch||"main"})});
+  if(r.status===204) return triggeredAt;
+  if(r.status===403||r.status===404){
+    const e=new Error(`觸發 monitor 失敗 HTTP ${r.status}：token 可能冇 Actions 權限。請去 https://github.com/settings/personal-access-tokens 將 token 嘅 Actions 權限加做 Read and write（Repository access 只揀呢個 repo、Contents + Actions 都要 Read and write），或者開過新 token 貼返入頁面，再㩒「即刻檢查紙上單」。未觸發到 monitor，唔扮成功；申請已寫入 repo，排程 monitor 之後亦會處理。`);
+    e.code="actions-permission"; throw e;
+  }
+  throw new Error(`觸發 monitor 失敗 HTTP ${r.status}，未觸發到；可去 ${actionsLink(c)} 手動 Run paper-monitor workflow。申請已寫入 repo。`);
+}
+function paperReady(paper,triggeredAt,expect){
+  const lastAt=Date.parse(paper?.lastCheck?.time||"")||0;
+  if(expect?.kind==="cancel"){
+    const o=(paper.orders||[]).find(x=>x.id===expect.id);
+    return !o||o.status!=="pending"; // 取消/成交/拒絕都算 monitor 處理咗
+  }
+  if(expect?.kind==="close"){
+    const x=(paper.positions||[]).find(y=>y.id===expect.id);
+    return !x||x.status!=="open";
+  }
+  if(expect?.kind==="order"){
+    const o=(paper.orders||[]).find(x=>x.id===expect.id);
+    if(!o||o.status!=="pending") return true;
+    return lastAt>triggeredAt; // 已檢查但未到價，訂單繼續待成交
+  }
+  return lastAt>triggeredAt; // 手動檢查：lastCheck 更新先算
+}
+async function pollPaper(triggeredAt,expect,reason){
+  const deadline=triggeredAt+PAPER_TIMEOUT_MS;
+  let lastErr=null;
+  for(;;){
+    try{
+      const paper=await fetchRepoJson("data/paper.json");
+      if(paperReady(paper,triggeredAt,expect)){
+        paperData=paper; renderPaper();
+        return paper;
+      }
+    }catch(e){ lastErr=e; }
+    const remain=deadline-Date.now();
+    if(remain<=0) break;
+    showPaperMsg(`monitor 執行中…（${reason}）GitHub Actions 運行緊，已等約 ${Math.round((Date.now()-triggeredAt)/1000)} 秒，唔好重複㩒；完成後頁面自動更新。`);
+    await new Promise(res=>setTimeout(res,Math.min(PAPER_POLL_MS,remain)));
+  }
+  const c=ghCfg();
+  throw new Error(`monitor 超時：等咗 ${Math.round(PAPER_TIMEOUT_MS/1000)} 秒未見 paper.json 更新，workflow 可能仲跑緊、失敗咗，或者今次檢查無實質變化冇寫檔${lastErr?"（最後錯誤："+lastErr.message+"）":""}。去 ${actionsLink(c)} 睇 paper-monitor run 狀態，或者稍後㩒「即刻檢查紙上單」再試。申請已寫入 repo，唔扮已執行。`);
+}
+// monitor 請求排隊：連續落單／取消逐個觸發，後面嘅申請唔會被前面嗰次漏咗；
+// 輪詢期間唔 disable 落單／取消／平倉掣（之前刪除掣被抓取 disable 嘅教訓）。
+let paperMonitorChain=Promise.resolve();
+function queuePaperMonitor(expect,reason){
+  const run=async()=>{
+    paperMonitorBusy=true; refreshPaperMode();
+    try{
+      showPaperMsg(`monitor 執行中…（${reason}）觸發緊 GitHub Actions…`);
+      const triggeredAt=await dispatchPaperMonitor();
+      const paper=await pollPaper(triggeredAt,expect,reason);
+      const lc=paper.lastCheck;
+      showPaperMsg(`monitor 檢查完成（${reason}）${lc?"："+lc.status+"；"+lc.detail:""}。`);
+      return paper;
+    }catch(e){
+      showPaperMsg(e.message,true);
+      return null;
+    }finally{ paperMonitorBusy=false; refreshPaperMode(); }
+  };
+  paperMonitorChain=paperMonitorChain.then(run,run);
+  return paperMonitorChain;
+}
 async function paperCancel(id){
-  if(!confirm("申請取消呢張紙上訂單？monitor 下次檢查會取消（如果已經到價成交就取消唔到）。"))return;
+  if(!confirm("申請取消呢張紙上訂單？寫入後會自動觸發 monitor 即刻檢查取消（約 1–3 分鐘；如果已經到價成交就取消唔到）。"))return;
   try{ paperData=await paperApiUpdate(p=>{const o=p.orders.find(x=>x.id===id&&x.status==="pending");
     if(!o)return{err:"訂單已經唔係待成交狀態"}; o.cancelRequested=true;},"paper: 申請取消訂單");
-    renderPaper(); $("pMsg").textContent="已寫入取消申請，等 monitor 下次檢查。";
-  }catch(e){ $("pMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
+    renderPaper(); showPaperMsg("已寫入取消申請，自動觸發 monitor 即刻檢查取消中…");
+    queuePaperMonitor({kind:"cancel",id},"取消訂單後即刻檢查");
+  }catch(e){ showPaperMsg(e.message,true); }
 }
 async function paperClose(id){
-  if(!confirm("申請平倉？monitor 下次檢查（交易時段內）會用檢查嗰刻實際報價平倉。"))return;
+  if(!confirm("申請平倉？寫入後會自動觸發 monitor 即刻檢查（交易時段內用檢查嗰刻實際報價平倉，休市唔執行）。"))return;
   try{ paperData=await paperApiUpdate(p=>{const x=p.positions.find(y=>y.id===id&&y.status==="open");
     if(!x)return{err:"持倉已經唔存在/已平倉"}; x.closeRequested=true;},"paper: 申請平倉");
-    renderPaper(); $("pMsg").textContent="已寫入平倉申請，等 monitor 下次檢查執行。";
-  }catch(e){ $("pMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
+    renderPaper(); showPaperMsg("已寫入平倉申請，自動觸發 monitor 即刻檢查中…");
+    queuePaperMonitor({kind:"close",id},"平倉申請後即刻檢查");
+  }catch(e){ showPaperMsg(e.message,true); }
 }
 $("pSubmit").onclick=async()=>{
   const market=$("pMarket").value, side=$("pSide").value, type=$("pType").value;
@@ -900,14 +991,17 @@ $("pSubmit").onclick=async()=>{
   if(!confirm(`紙上單（虛擬資金）：${market==="US"?"美股":"港股"} ${n.code} ${side} ${shares} 股（${lots} 手×${perLot}），${type==="market"?"市價（下次檢查執行）":"限價 "+limit}${tp!=null?"，TP "+tp:""}${sl!=null?"，SL "+sl:""}。寫入 repo？`))return;
   $("pSubmit").disabled=true;
   try{
-    paperData=await paperApiUpdate(p=>{ p.orders.push({id:"o-"+Date.now().toString(36),createdAt:new Date().toISOString(),
+    const orderId="o-"+Date.now().toString(36);
+    paperData=await paperApiUpdate(p=>{ p.orders.push({id:orderId,createdAt:new Date().toISOString(),
       market,code:n.code,side,orderType:type,limitPrice:limit,lots,sharesPerLot:perLot,shares,tp,sl,status:"pending"}); },
       `paper: 落單 ${market} ${n.code} ${side}`);
     renderPaper();
-    $("pMsg").textContent=(n.note?n.note+"。":"")+"已寫入 repo，等 monitor 約 5 分鐘內檢查（交易時段內到價先成交，休市唔執行）。";
+    showPaperMsg((n.note?n.note+"。":"")+"已寫入 repo，自動觸發 monitor 即刻檢查（交易時段內到價先成交，休市唔執行）…");
+    queuePaperMonitor({kind:"order",id:orderId},`落單 ${n.code} 後即刻檢查`);
   }catch(e){ $("pMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
   refreshPaperMode();
 };
+$("paperCheckNow").onclick=()=>{ queuePaperMonitor(null,"手動即刻檢查紙上單"); };
 // 預填 owner/repo（GitHub Pages 網址推斷，用戶可改）
 (function(){ const c=ghCfg();
   let owner=c.owner,repo=c.repo;
