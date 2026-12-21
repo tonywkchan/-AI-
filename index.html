@@ -100,6 +100,7 @@ details.card summary{cursor:pointer;font-weight:700}
 <option value="volRatio">量比高→低</option><option value="alerts">警示多→少</option></select></label>
 <span class="dim">㩒股票卡展開技術分析。加／刪股票會寫入 repo 嘅 <code>watchlist.json</code>，頁面即刻反映並自動即刻抓取確認。</span></div>
 <div class="card dim"><b>警示公式（真計算）：</b>跌破 MA20／MA60＝最後收市 &lt; 20／60 日平均收市；量異常放大＝最後成交量 ≥ 前 20 日平均量 2 倍；價跌量增／價升量增＝當日跌／升且量比 ≥1.5；接近 60 日高／低＝距 60 日最高／最低 ≤2%；RSI 超買 ≥70、超賣 ≤30。量比＝最後成交量 ÷ 前 20 日平均量（唔計當日）；成交量為 0 或缺失時量比顯示資料不足，唔用假 0。</div>
+<div id="watchAlert"></div>
 <div id="pendingNote"></div>
 <div id="stocks"></div>
 </section>
@@ -631,12 +632,13 @@ async function paperApiUpdate(mutator,msg){
 }
 
 // ===== 觀察清單新增/刪除（共用紙上交易 token 設定）=====
+const fetchTimeout=(url,opts={},ms=20000)=>fetch(url,{...opts,signal:AbortSignal.timeout?AbortSignal.timeout(ms):undefined});
 async function watchlistApiUpdate(mutator,msg){
   const c=ghCfg(); if(!c.owner||!c.repo||!c.token) throw new Error("未設定 token，加／刪唔到（去「紙上交易」分頁下方設定 token）");
   const url=`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/watchlist.json`;
   for(let attempt=0;attempt<4;attempt++){
     // 加時間戳避免讀到 GitHub API/CDN 快取嘅舊 sha 同舊內容（連續加／刪時最易撞）
-    const r=await fetch(`${url}?ref=${encodeURIComponent(c.branch)}&t=${Date.now()}`,{headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json"}});
+    const r=await fetchTimeout(`${url}?ref=${encodeURIComponent(c.branch)}&t=${Date.now()}`,{headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json"}});
     if(!r.ok) throw new Error(`讀取 watchlist.json 失敗 HTTP ${r.status}（檢查 token 權限：只限呢個 repo、Contents read/write）`);
     const meta=await r.json();
     const wl=JSON.parse(b64dec(meta.content));
@@ -664,7 +666,7 @@ async function dispatchFetch(){
   const c=ghCfg();
   if(!c.owner||!c.repo||!c.token) throw new Error("未設定 token，即刻抓取唔到（去「紙上交易」分頁下方設定 token，要 Contents + Actions Read and write）");
   const triggeredAt=Date.now();
-  const r=await fetch(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/actions/workflows/fetch.yml/dispatches`,
+  const r=await fetchTimeout(`https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/actions/workflows/fetch.yml/dispatches`,
     {method:"POST",headers:{Authorization:`Bearer ${c.token}`,Accept:"application/vnd.github+json","Content-Type":"application/json","X-GitHub-Api-Version":"2022-11-28"},
      body:JSON.stringify({ref:c.branch||"main",inputs:{slot:"manual"}})});
   if(r.status===204) return triggeredAt;
@@ -740,20 +742,35 @@ function enqueueWatch(fn){
   watchQueue=watchQueue.then(run,run);
   return watchQueue;
 }
+function showWatchMsg(msg,isErr){
+  const html=isErr?'<span class="err">'+esc(msg)+"</span>":esc(msg);
+  const wm=$("wMsg"); if(wm)wm.innerHTML=html;
+  const al=$("watchAlert");
+  if(al){al.innerHTML='<div class="card" style="border:2px solid '+(isErr?"#c0392b":"#1a7f4b")+';font-weight:700">'+html+'</div>';
+    if(isErr&&al.scrollIntoView)al.scrollIntoView({behavior:"smooth",block:"center"});}
+}
 function refreshWatchMode(){
-  const c=ghCfg(), hasToken=!!(c.owner&&c.repo&&c.token), ok=hasToken&&!watchBusy&&!fetchBusy;
-  const add=$("wAdd"); if(add) add.disabled=!ok;
-  const fn=$("fetchNow"); if(fn) fn.disabled=!ok;
-  document.querySelectorAll("[data-del]").forEach(b=>b.disabled=!ok);
+  const c=ghCfg(), hasToken=!!(c.owner&&c.repo&&c.token);
+  // 抓取輪詢（約1-3分鐘）唔可以 disable 加/刪：用戶刪完第一隻要即刻刪第二隻。
+  // 加/刪只喺寫入 watchlist.json 嗰幾秒（watchBusy）暫停防並發；刪除掣冇 token 時都保持可㩒，
+  // 㩒落去會當眼顯示原因，唔好靜默 disable 令用戶以為壞咗。
+  const okWrite=hasToken&&!watchBusy;
+  const add=$("wAdd"); if(add) add.disabled=!okWrite;
+  const fn=$("fetchNow"); if(fn) fn.disabled=!hasToken||fetchBusy;
+  document.querySelectorAll("[data-del]").forEach(b=>{b.disabled=watchBusy;
+    b.title=hasToken?"刪除呢隻觀察股票":"未設定 token：㩒落去睇點設定";});
   const wm=$("watchMode");
   if(wm) wm.textContent=!hasToken?"未設定 token：加／刪唔到（唔扮加到）。Token 設定喺「紙上交易」分頁下方，共用同一個。"
-    :fetchBusy?"抓取中…GitHub Actions 運行緊，完成後頁面自動更新，唔好重複㩒。"
+    :fetchBusy?"抓取中…GitHub Actions 運行緊，完成後頁面自動更新。抓取期間照樣可以新增／刪除股票。"
     :watchBusy?"寫入 watchlist.json 中…完成後頁面即刻反映並自動即刻抓取。"
     :`已設定 token（${c.owner}/${c.repo}・${c.branch}），新增／刪除會寫入 watchlist.json，頁面即刻反映並自動即刻抓取（token 要有 Contents + Actions Read and write）。`;
-  return ok;
+  return okWrite;
 }
 const watchPendingMsg=action=>`已寫入 watchlist.json（${action}），頁面已即刻反映，自動即刻抓取確認中。`;
 function watchDelete(market,code,name){
+  const c=ghCfg();
+  if(!(c.owner&&c.repo&&c.token)){showWatchMsg("未設定 token，刪唔到 "+code+"。請去「紙上交易」分頁下方設定 token（owner、repo、token 要齊，Contents + Actions Read and write），儲存後刪除掣即刻可用。",true);return;}
+  if(watchBusy){showWatchMsg("寫入 watchlist.json 中，幾秒後再㩒刪除 "+code+"。",true);return;}
   if(!confirm(`刪除觀察股票 ${code} ${name}（${market==="US"?"美股":"港股"}）？\n刪除會寫入 watchlist.json，頁面即刻隱藏，並自動即刻抓取確認（約 1–3 分鐘）；預測記錄會保留。`))return;
   return enqueueWatch(async()=>{
   try{
@@ -773,10 +790,10 @@ function watchDelete(market,code,name){
     if(DASH)renderAll();
     // 保險：直接移除 DOM 卡，確保連續刪除每隻都即刻消失，唔靠 render 一條路
     document.getElementById("stock-"+market+"-"+code)?.remove();
-    $("wMsg").textContent=wasPendingAdded?`已刪除待抓取股票 ${code} ${name}（已寫入 watchlist.json），自動即刻抓取確認中。`
-      :`已刪除 ${code} ${name}，頁面已即刻隱藏，自動即刻抓取確認中。`;
+    showWatchMsg(wasPendingAdded?`已刪除待抓取股票 ${code} ${name}（已寫入 watchlist.json），自動即刻抓取確認中。`
+      :`已刪除 ${code} ${name}，頁面已即刻隱藏，自動即刻抓取確認中。抓取期間照樣可以刪其他股票。`);
     queueFetch({market,code,present:false},`刪除 ${code} 後即刻抓取`); // 唔 await：即刻隱藏唔俾抓取阻住
-  }catch(e){ $("wMsg").innerHTML='<span class="err">'+esc(e.message)+"</span>"; }
+  }catch(e){ showWatchMsg("刪除 "+code+" 失敗："+e.message,true); }
   });
 }
 $("wAdd").onclick=async()=>{
