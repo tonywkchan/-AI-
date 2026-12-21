@@ -374,10 +374,12 @@ function detailHtml(m){
   </div>
   <div class="card" style="margin:10px 0 0"><b>量價分布（近 60 日，按日中價分 8 格）</b><div class="tblwrap"><table><tr><th>價格區間</th><th style="width:45%">相對成交量</th><th>成交量</th></tr>${volumeProfile(m)}</table></div></div>`;
 }
+const OPEN_STOCKS=new Set();
 function stockCard(m){
   const cur=curOf(m.w.market);
-  return `<div class="card stock" id="stock-${m.w.market}-${esc(m.w.code)}">
-    <div class="head" onclick="toggleStock('${m.w.market}','${esc(m.w.code)}')">
+  const isOpen=OPEN_STOCKS.has(m.w.market+":"+m.w.code);
+  return `<div class="card stock${isOpen?" open":""}" id="stock-${m.w.market}-${esc(m.w.code)}" onclick="toggleStock('${m.w.market}','${esc(m.w.code)}')">
+    <div class="head">
       <div class="name">${esc(codeName(m.w.code,m.w.name))} <span class="badge">${m.w.market==="US"?"美股":"港股"}${m.w.isExample?"・範例":""}</span></div>
       <div class="headright"><span class="dim">${m.last?esc(m.last.d):""}</span><button class="delbtn" data-del="${m.w.market}:${esc(m.w.code)}" onclick="event.stopPropagation();watchDelete('${m.w.market}','${esc(m.w.code)}','${esc(m.w.name)}')">刪除</button>
       <div class="price ${cls(m.pct)}">${cur}${fmt(m.s?.price)}<br><span style="font-size:14px">${signPct(m.pct)}</span></div></div>
@@ -392,15 +394,19 @@ function stockCard(m){
       <div class="metric">K線型態<b style="font-size:14px">${esc(m.pattern)}</b></div>
       <div class="metric">RSI14<b>${m.rsi==null?"資料不足":m.rsi.toFixed(1)}</b></div>
     </div>
-    <div class="dim" style="margin-top:8px">㩒卡展開 K 線／成交量／MACD／KD／支撐壓力／量價分布</div>
-    <div class="detail"></div>
+    <div class="dim toggleHint" style="margin-top:8px">${isOpen?"㩒卡收起 ▲":"㩒卡展開 K 線／成交量／MACD／KD／支撐壓力／量價分布 ▼"}</div>
+    <div class="detail" onclick="event.stopPropagation()">${isOpen?detailHtml(m):""}</div>
   </div>`;
 }
 function toggleStock(market,code){
   const el=$("stock-"+market+"-"+code);if(!el)return;
+  const key=market+":"+code;
   const opening=!el.classList.contains("open");
-  el.classList.toggle("open");
-  if(opening){const d=el.querySelector(".detail");if(d&&!d.dataset.done){const m=METRICS.find(x=>x.w.market===market&&x.w.code===code);d.innerHTML=m?detailHtml(m):"資料不足";d.dataset.done="1";}}
+  el.classList.toggle("open",opening);
+  if(opening)OPEN_STOCKS.add(key);else OPEN_STOCKS.delete(key);
+  const hint=el.querySelector(".toggleHint");
+  if(hint)hint.textContent=opening?"㩒卡收起 ▲":"㩒卡展開 K 線／成交量／MACD／KD／支撐壓力／量價分布 ▼";
+  if(opening){const d=el.querySelector(".detail");if(d&&!d.innerHTML.trim()){const m=METRICS.find(x=>x.w.market===market&&x.w.code===code);d.innerHTML=m?detailHtml(m):"資料不足";}}
 }
 function renderStocks(){
   let arr=[...METRICS];const v=$("sortSel").value;
