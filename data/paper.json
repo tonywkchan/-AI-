@@ -28,7 +28,8 @@
    "shares": 1000,
    "tp": 350,
    "sl": 320,
-   "status": "pending"
+   "status": "pending",
+   "cancelRequested": true
   }
  ],
  "positions": [],
