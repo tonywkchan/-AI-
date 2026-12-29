@@ -527,9 +527,9 @@
   "high": 364.686,
   "basePrice": 355.3999938964844,
   "outlook": "偏多（分數 61）：收市 355.40 vs MA20 347.70、MA5 353.76、20日 +1.0%、量比 0.25 倍",
-  "actualClose": null,
-  "dirHit": null,
-  "rangeHit": null
+  "actualClose": 351.20001220703125,
+  "dirHit": 0,
+  "rangeHit": 1
  },
  {
   "code": "9988",
@@ -541,9 +541,9 @@
   "high": 84.75,
   "basePrice": 82.30000305175781,
   "outlook": "偏空（分數 16）：收市 82.30 vs MA20 84.45、MA5 83.15、20日 -6.8%、量比 0.20 倍；看空警示成立，保留偏空不降盤整",
-  "actualClose": null,
-  "dirHit": null,
-  "rangeHit": null
+  "actualClose": 82,
+  "dirHit": 1,
+  "rangeHit": 1
  },
  {
   "code": "1299",
@@ -555,9 +555,9 @@
   "high": 75.146,
   "basePrice": 73.30000305175781,
   "outlook": "盤整（分數 41）：收市 73.30 vs MA20 72.86、MA5 72.23、20日 -2.3%、量比 0.05 倍",
-  "actualClose": null,
-  "dirHit": null,
-  "rangeHit": null
+  "actualClose": 73.4000015258789,
+  "dirHit": 1,
+  "rangeHit": 1
  },
  {
   "code": "3690",
@@ -569,9 +569,9 @@
   "high": 71.889,
   "basePrice": 69.44999694824219,
   "outlook": "偏多（分數 63）：收市 69.45 vs MA20 68.36、MA5 69.88、20日 +2.4%、量比 0.16 倍",
-  "actualClose": null,
-  "dirHit": null,
-  "rangeHit": null
+  "actualClose": 69.55000305175781,
+  "dirHit": 1,
+  "rangeHit": 1
  },
  {
   "code": "0001",
@@ -583,9 +583,9 @@
   "high": 65.364,
   "basePrice": 64.19999694824219,
   "outlook": "偏空（分數 24）：收市 64.20 vs MA20 64.71、MA5 63.62、20日 +0.0%、量比 0.07 倍；看空警示成立，保留偏空不降盤整",
-  "actualClose": null,
-  "dirHit": null,
-  "rangeHit": null
+  "actualClose": 64.75,
+  "dirHit": 0,
+  "rangeHit": 1
  },
  {
   "code": "NVDA",
@@ -597,6 +597,76 @@
   "high": 147.084,
   "basePrice": 140.60960388183594,
   "outlook": "盤整（分數 52）：收市 140.61 vs MA20 137.08、MA5 139.92、20日 -6.6%、量比 0.32 倍",
+  "actualClose": null,
+  "dirHit": null,
+  "rangeHit": null
+ },
+ {
+  "code": "0700",
+  "market": "HK",
+  "madeDate": "2026-12-29",
+  "targetDate": "2026-12-30",
+  "direction": "盤整",
+  "low": 342.229,
+  "high": 360.171,
+  "basePrice": 351.20001220703125,
+  "outlook": "盤整（分數 57）：收市 351.20 vs MA20 347.12、MA5 353.40、20日 -2.2%、量比 0.34 倍",
+  "actualClose": null,
+  "dirHit": null,
+  "rangeHit": null
+ },
+ {
+  "code": "9988",
+  "market": "HK",
+  "madeDate": "2026-12-29",
+  "targetDate": "2026-12-30",
+  "direction": "偏空",
+  "low": 79.614,
+  "high": 84.386,
+  "basePrice": 82,
+  "outlook": "偏空（分數 15）：收市 82.00 vs MA20 84.05、MA5 82.44、20日 -7.9%、量比 0.27 倍；看空警示成立，保留偏空不降盤整",
+  "actualClose": null,
+  "dirHit": null,
+  "rangeHit": null
+ },
+ {
+  "code": "1299",
+  "market": "HK",
+  "madeDate": "2026-12-29",
+  "targetDate": "2026-12-30",
+  "direction": "盤整",
+  "low": 71.618,
+  "high": 75.182,
+  "basePrice": 73.4000015258789,
+  "outlook": "盤整（分數 58）：收市 73.40 vs MA20 72.80、MA5 72.82、20日 -1.3%、量比 0.23 倍",
+  "actualClose": null,
+  "dirHit": null,
+  "rangeHit": null
+ },
+ {
+  "code": "3690",
+  "market": "HK",
+  "madeDate": "2026-12-29",
+  "targetDate": "2026-12-30",
+  "direction": "偏多",
+  "low": 67.143,
+  "high": 71.957,
+  "basePrice": 69.55000305175781,
+  "outlook": "偏多（分數 61）：收市 69.55 vs MA20 68.40、MA5 70.01、20日 +0.7%、量比 0.20 倍",
+  "actualClose": null,
+  "dirHit": null,
+  "rangeHit": null
+ },
+ {
+  "code": "0001",
+  "market": "HK",
+  "madeDate": "2026-12-29",
+  "targetDate": "2026-12-30",
+  "direction": "盤整",
+  "low": 63.557,
+  "high": 65.943,
+  "basePrice": 64.75,
+  "outlook": "盤整（分數 43）：收市 64.75 vs MA20 64.65、MA5 64.03、20日 -1.1%、量比 0.26 倍",
   "actualClose": null,
   "dirHit": null,
   "rangeHit": null
