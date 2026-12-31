@@ -765,9 +765,9 @@
   "high": 144.313,
   "basePrice": 137.9698944091797,
   "outlook": "盤整（分數 48）：收市 137.97 vs MA20 135.59、MA5 140.51、20日 -11.9%、量比 0.19 倍",
-  "actualClose": null,
-  "dirHit": null,
-  "rangeHit": null
+  "actualClose": 135.07000732421875,
+  "dirHit": 0,
+  "rangeHit": 1
  },
  {
   "code": "0700",
@@ -835,6 +835,20 @@
   "high": 65.757,
   "basePrice": 64.55000305175781,
   "outlook": "偏空（分數 39）：收市 64.55 vs MA20 64.40、MA5 64.38、20日 -3.8%、量比 0.24 倍",
+  "actualClose": null,
+  "dirHit": null,
+  "rangeHit": null
+ },
+ {
+  "code": "NVDA",
+  "market": "US",
+  "madeDate": "2027-01-01",
+  "targetDate": "2027-01-01",
+  "direction": "盤整",
+  "low": 129.042,
+  "high": 141.098,
+  "basePrice": 135.07000732421875,
+  "outlook": "盤整（分數 48）：收市 135.07 vs MA20 134.69、MA5 139.11、20日 -11.0%、量比 0.16 倍",
   "actualClose": null,
   "dirHit": null,
   "rangeHit": null
